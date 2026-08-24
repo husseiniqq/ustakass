@@ -188,6 +188,33 @@
   .bg-snap-glow{ background: radial-gradient(circle at 50% 0%, rgba(255,252,0,.08), transparent 60%); }
   .bg-insta-glow{ background: radial-gradient(circle at 100% 0%, rgba(196,0,0,.18), transparent 55%); }
 </style>
+
+<!-- ============ META PIXEL (Facebook Ads) ============
+     ضع رقم البكسل هنا: Ads Manager ← Events Manager ← Data Sources ← Pixel ID
+     استبدل REPLACE_WITH_PIXEL_ID بالرقم (15-16 خانة) ثم احفظ.
+-->
+<script>
+window.USTA_PIXEL_ID = 'REPLACE_WITH_PIXEL_ID';
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window,document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+if (window.USTA_PIXEL_ID && window.USTA_PIXEL_ID.indexOf('REPLACE_') !== 0) {
+  fbq('init', window.USTA_PIXEL_ID);
+  fbq('track', 'PageView');
+} else {
+  window.fbq = window.fbq || function(){};
+  console.warn('[USTA] Meta Pixel ID غير مضبوط — لن تُسجَّل الأحداث في Ads Manager.');
+}
+</script>
+<noscript><img height="1" width="1" style="display:none" alt=""
+src="https://www.facebook.com/tr?id=REPLACE_WITH_PIXEL_ID&ev=PageView&noscript=1"/></noscript>
+<!-- ============ END META PIXEL ============ -->
+
 </head>
 <body class="antialiased selection:bg-usta-red selection:text-white">
 <div class="grain"></div>
@@ -719,6 +746,76 @@ function goTo(i){
 let testTimer = setInterval(() => goTo((active+1)%slides), 5000);
 track.parentElement.addEventListener('mouseenter', () => clearInterval(testTimer));
 track.parentElement.addEventListener('mouseleave', () => { testTimer = setInterval(() => goTo((active+1)%slides), 5000); });
+
+/* ============ META PIXEL — تتبّع التحويلات ============
+   الأحداث المُرسلة إلى Ads Manager:
+     Contact      — الضغط على أي رقم هاتف (أهم تحويل للمطعم)
+     ViewContent  — تصفّح قسم من المنيو
+     FindLocation — فتح/عرض قسم الفروع
+     Lead         — قراءة 75% من الصفحة (اهتمام حقيقي)
+   استخدم "Contact" كهدف التحويل عند إنشاء الحملة.
+*/
+(function(){
+  var fired = {};
+  function track(event, params){
+    try { window.fbq && fbq('track', event, params || {}); } catch(e){}
+  }
+  function once(key, event, params){
+    if (fired[key]) return;
+    fired[key] = true;
+    track(event, params);
+  }
+
+  /* --- نقرات الاتصال --- */
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a[href^="tel:"]');
+    if (!a) return;
+    var number = a.getAttribute('href').replace('tel:', '');
+    track('Contact', {
+      content_name: 'اتصال هاتفي',
+      content_category: number === '7781' ? 'الرقم الموحد' : 'رقم فرع',
+      phone_number: number
+    });
+  }, true);
+
+  /* --- تصفّح أقسام المنيو --- */
+  document.querySelectorAll('.cat-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var cat = btn.getAttribute('data-cat') || 'all';
+      once('cat_' + cat, 'ViewContent', {
+        content_type: 'product_group',
+        content_category: cat,
+        content_name: (btn.textContent || '').trim()
+      });
+    });
+  });
+
+  /* --- عرض قسم الفروع --- */
+  var branches = document.getElementById('branches') ||
+                 document.querySelector('[id*="branch"], [id*="location"]');
+  if (branches && 'IntersectionObserver' in window) {
+    var bIO = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if (en.isIntersecting) {
+          once('branches', 'FindLocation', { content_name: 'الفروع' });
+          bIO.disconnect();
+        }
+      });
+    }, { threshold: .35 });
+    bIO.observe(branches);
+  }
+
+  /* --- عمق التمرير 75% = اهتمام --- */
+  var onScroll = function(){
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    if (max > 0 && (window.scrollY / max) >= .75) {
+      once('deep_scroll', 'Lead', { content_name: 'تصفّح عميق للصفحة' });
+      window.removeEventListener('scroll', onScroll);
+    }
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+})();
 </script>
 
 </body>
